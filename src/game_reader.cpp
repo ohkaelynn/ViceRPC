@@ -23,10 +23,6 @@ constexpr uint64_t kNativeGetStreetNameAtCoord   = 0x4B3E1B3FD14BEF8Dull;
 constexpr uint64_t kNativeGetCurrentPedWeapon    = 0x465FE2ABC5781BB4ull;
 constexpr uint64_t kNativeGetClockHours          = 0x3D4E6E6637D30DF7ull;
 constexpr uint64_t kNativeGetClockMinutes        = 0x47DC2440B1E9DDCEull;
-constexpr uint64_t kNativeGetPrevWeatherHash     = 0x4358CD16B414BD51ull;
-constexpr uint64_t kNativeGetNextWeatherHash     = 0x09D5557CAEFDE2C9ull;
-constexpr uint64_t kNativeGetRainLevel           = 0x3ECFDDB46CE4A0B3ull;
-constexpr uint64_t kNativeGetWindSpeed           = 0xFBEEAF5B004818B1ull;
 constexpr uint64_t kNativeIsThisModelABoat       = 0xA48BC4EA86630383ull;
 constexpr uint64_t kNativeIsThisModelATrain      = 0x3E120E8B03F73707ull;
 constexpr uint64_t kNativeGetGameTimer           = 0x582C0998B0981713ull;
@@ -153,21 +149,24 @@ GameState GameReader::Poll() {
             VehicleInfo info = LookupVehicle(gs.vehicleModelKey);
             if (info.name) {
                 gs.vehicleName = info.name;
-                if (info.className) gs.vehicleClass = info.className;
+            } else if (gs.vehicleModelKey != 0) {
+                Logger::Instance().LogUnknownHash("vehicle_model", gs.vehicleModelKey);
+            }
+            if (info.className) {
+                gs.vehicleClass = info.className;
+            }
+
+            // Preserve boat and train classification even when a display-name match succeeds.
+            if (info.kind != VehicleKind::None) {
                 gs.vehicleKind = info.kind;
+            } else if (gs.vehicleModelKey != 0 && nativeExists(kNativeIsThisModelABoat) &&
+                       vh::invoke<BOOL>(kNativeIsThisModelABoat, gs.vehicleModelKey) != FALSE) {
+                gs.vehicleKind = VehicleKind::Boat;
+            } else if (gs.vehicleModelKey != 0 && nativeExists(kNativeIsThisModelATrain) &&
+                       vh::invoke<BOOL>(kNativeIsThisModelATrain, gs.vehicleModelKey) != FALSE) {
+                gs.vehicleKind = VehicleKind::Train;
             } else {
-                if (gs.vehicleModelKey != 0) {
-                    Logger::Instance().LogUnknownHash("vehicle_model", gs.vehicleModelKey);
-                }
-                if (gs.vehicleModelKey != 0 && nativeExists(kNativeIsThisModelABoat) &&
-                    vh::invoke<BOOL>(kNativeIsThisModelABoat, gs.vehicleModelKey) != FALSE) {
-                    gs.vehicleKind = VehicleKind::Boat;
-                } else if (gs.vehicleModelKey != 0 && nativeExists(kNativeIsThisModelATrain) &&
-                           vh::invoke<BOOL>(kNativeIsThisModelATrain, gs.vehicleModelKey) != FALSE) {
-                    gs.vehicleKind = VehicleKind::Train;
-                } else {
-                    gs.vehicleKind = VehicleKind::Car;
-                }
+                gs.vehicleKind = VehicleKind::Car;
             }
         }
     } else {
@@ -224,44 +223,11 @@ GameState GameReader::Poll() {
         }
     }
 
-    // --- Clock & Weather ---
+    // --- Clock ---
     if (nativeExists(kNativeGetClockHours) && nativeExists(kNativeGetClockMinutes)) {
         gs.hasClock = true;
         gs.clockHours = CLOCK::GET_CLOCK_HOURS();
         gs.clockMinutes = CLOCK::GET_CLOCK_MINUTES();
-    }
-
-    Hash weatherHash = 0;
-    if (nativeExists(kNativeGetNextWeatherHash)) {
-        weatherHash = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
-    }
-    if (weatherHash == 0 && nativeExists(kNativeGetPrevWeatherHash)) {
-        weatherHash = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME();
-    }
-    gs.weatherHash = weatherHash;
-    if (weatherHash != 0) {
-        const char* mappedWeather = LookupWeather(weatherHash);
-        if (mappedWeather) {
-            gs.weatherName = mappedWeather;
-        } else {
-            Logger::Instance().LogUnknownHash("weather", weatherHash);
-            // Live physics-based fallback when weather hash isn't in lookup table yet.
-            float rain = nativeExists(kNativeGetRainLevel) ? MISC::GET_RAIN_LEVEL() : 0.0f;
-            float wind = nativeExists(kNativeGetWindSpeed) ? MISC::GET_WIND_SPEED() : 0.0f;
-            if (rain >= 0.6f) {
-                gs.weatherName = "Heavy Rain";
-            } else if (rain >= 0.15f) {
-                gs.weatherName = "Rainy";
-            } else if (rain > 0.01f) {
-                gs.weatherName = "Light Rain";
-            } else if (wind >= 10.0f) {
-                gs.weatherName = "Windy";
-            } else if (gs.hasClock && (gs.clockHours >= 20 || gs.clockHours < 6)) {
-                gs.weatherName = "Clear Night";
-            } else {
-                gs.weatherName = "Clear Skies";
-            }
-        }
     }
 
     return gs;

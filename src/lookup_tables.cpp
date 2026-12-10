@@ -1,5 +1,5 @@
 #include "lookup_tables.h"
-#include "gta6_world_data.h"
+#include "gta6_vehicle_data.h"
 
 #include <algorithm>
 #include <cctype>
@@ -136,7 +136,7 @@ const char* LookupWeather(uint32_t weatherHash) {
 VehicleInfo LookupVehicle(uint64_t vehicleModelKey) {
     if (vehicleModelKey == 0) return {};
 
-    // Populate with exact 64-bit GET_ENTITY_MODEL(veh) values dumped via DumpUnknownHashes=true.
+    // Optional manual overrides for exact 64-bit GET_ENTITY_MODEL(veh) keys.
     static const std::unordered_map<uint64_t, VehicleInfo> kVehicles = {
     };
 
@@ -145,13 +145,17 @@ VehicleInfo LookupVehicle(uint64_t vehicleModelKey) {
         return it->second;
     }
 
-    // Check 32-bit joaat vehicle table (324 vehicles from gta6-hash-database).
-    const uint32_t low32 = static_cast<uint32_t>(vehicleModelKey & 0xFFFFFFFFull);
-    if (const WorldVehicleEntry* entry = LookupWorldVehicleByHash32(low32)) {
+    // Exact 64-bit lookup against the generated gta6-hash-database vehicle table.
+    if (const VehicleDataEntry* entry = LookupVehicleDataByModelKey(vehicleModelKey)) {
         VehicleInfo info;
-        info.name = entry->displayName;
-        info.className = (entry->make && entry->make[0] != '\0') ? entry->make : nullptr;
-        info.kind = VehicleKind::Car;
+        info.name = (entry->displayName && entry->displayName[0] != '\0')
+                        ? entry->displayName
+                        : nullptr;
+        info.manufacturer = (entry->manufacturer && entry->manufacturer[0] != '\0')
+                                ? entry->manufacturer
+                                : nullptr;
+        info.className = nullptr;
+        info.kind = VehicleKind::None;
         return info;
     }
     return {};

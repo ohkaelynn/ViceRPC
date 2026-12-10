@@ -1,6 +1,7 @@
 #include "config.h"
 #include "discord_ipc.h"
 #include "game_state.h"
+#include "gta6_vehicle_data.h"
 #include "gta6_world_data.h"
 #include "lookup_tables.h"
 #include "presence_formatter.h"
@@ -127,7 +128,7 @@ void TestLookupTables() {
     EXPECT(!IsUnarmedWeaponHash(Joaat("WEAPON_PISTOL")));
     EXPECT(std::string(LookupWeapon(Joaat("WEAPON_PISTOL"))) == "Pistol");
 
-    // World data: coordinate zone polygons + 324-vehicle table
+    // World data: coordinate zone polygons
     const char* z1 = LookupZoneNameByCoords(1463.0f, 2189.7f);
     EXPECT(z1 != nullptr && std::string(z1) == "Washington Beach");
     const char* z2 = LookupZoneNameByCoords(-1197.4f, 93.7f);
@@ -135,9 +136,46 @@ void TestLookupTables() {
     const char* z3 = LookupZoneNameByCoords(-5126.4f, 1676.3f);
     EXPECT(z3 != nullptr && std::string(z3) == "Leonida State Prison");
 
-    VehicleInfo v = LookupVehicle(0x0D4E5F4Dull);  // '95 Cheetah (Grotti)
-    EXPECT(v.name != nullptr && std::string(v.name) == "'95 Cheetah");
-    EXPECT(v.className != nullptr && std::string(v.className) == "Grotti");
+    // 64-bit vehicle lookup regressions:
+    // 1. Captured Cheetah key (cheetah2 -> '95 Cheetah, Grotti; manufacturer kept separate from class)
+    VehicleInfo vCheetah = LookupVehicle(0xA7F6AF9F0637077Cull);
+    EXPECT(vCheetah.name != nullptr && std::string(vCheetah.name) == "'95 Cheetah");
+    EXPECT(vCheetah.manufacturer != nullptr && std::string(vCheetah.manufacturer) == "Grotti");
+    EXPECT(vCheetah.className == nullptr);
+    EXPECT(vCheetah.kind == VehicleKind::None);
+
+    // 2. Captured Azure key as a second reference (azure -> Azure, Seashark)
+    VehicleInfo vAzure = LookupVehicle(0x56A1339AB42CC155ull);
+    EXPECT(vAzure.name != nullptr && std::string(vAzure.name) == "Azure");
+    EXPECT(vAzure.manufacturer != nullptr && std::string(vAzure.manufacturer) == "Seashark");
+    EXPECT(vAzure.className == nullptr);
+    EXPECT(vAzure.kind == VehicleKind::None);
+
+    // 3. Keys sharing the low 32 bits of cheetah2 (or its old 32-bit JOAAT) must NOT match
+    VehicleInfo vLow32Zero = LookupVehicle(0x000000000637077Cull);
+    EXPECT(vLow32Zero.name == nullptr);
+    EXPECT(vLow32Zero.manufacturer == nullptr);
+    VehicleInfo vLow32Collision = LookupVehicle(0x123456780637077Cull);
+    EXPECT(vLow32Collision.name == nullptr);
+    EXPECT(vLow32Collision.manufacturer == nullptr);
+    VehicleInfo vOldJoaat = LookupVehicle(0x0D4E5F4Dull);
+    EXPECT(vOldJoaat.name == nullptr);
+    EXPECT(vOldJoaat.manufacturer == nullptr);
+
+    // 4. Rows with empty display_name exist in the generated table, but LookupVehicle returns name == nullptr
+    const VehicleDataEntry* rawMuckspreader = LookupVehicleDataByModelKey(0xF3482F1C2BBA4F6Full);
+    EXPECT(rawMuckspreader != nullptr && std::string(rawMuckspreader->displayName).empty());
+    VehicleInfo vMuckspreader = LookupVehicle(0xF3482F1C2BBA4F6Full);
+    EXPECT(vMuckspreader.name == nullptr);
+    EXPECT(vMuckspreader.manufacturer != nullptr && std::string(vMuckspreader.manufacturer) == "Jack Sheepe");
+    EXPECT(vMuckspreader.className == nullptr);
+
+    const VehicleDataEntry* rawFreightcar = LookupVehicleDataByModelKey(0x9D6CE81487AAFE39ull);
+    EXPECT(rawFreightcar != nullptr && std::string(rawFreightcar->displayName).empty());
+    VehicleInfo vFreightcar = LookupVehicle(0x9D6CE81487AAFE39ull);
+    EXPECT(vFreightcar.name == nullptr);
+    EXPECT(vFreightcar.manufacturer == nullptr);
+    EXPECT(vFreightcar.className == nullptr);
 }
 
 void TestPriorityHierarchy() {

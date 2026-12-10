@@ -13,11 +13,15 @@ src/
 ├── config.h / .cpp             # INI parser + first-run ViceRPC.ini generator (Win32 only)
 ├── logger.h / .cpp             # Thread-safe ViceRPC.log + deduplicated unknown-hash dumper
 ├── game_state.h                # Plain C++ snapshot struct — MUST NOT include ViceHook headers
+├── gta6_vehicle_data.h / .cpp  # Generated 64-bit MurmurHash3 vehicle display-name table
+├── gta6_world_data.h / .cpp    # Leonida zone polygons & area centroids
 ├── lookup_tables.h / .cpp      # Joaat + 64-bit/32-bit hash maps (zones, peds, vehicles, weapons, weather, streets)
 ├── presence_formatter.h / .cpp # Priority engine + Free Roam slide rotator + UTF-8 truncation
 ├── discord_ipc.h / .cpp        # Built-in Win32 Named Pipe client (\\.\pipe\discord-ipc-0..9) + JSON escaper
 ├── game_reader.h / .cpp        # ViceHook native adapter -> GameState (ONLY file that includes natives.h)
 └── dllmain.cpp                 # DllMain, scriptRegister/Unregister, IPC worker thread lifecycle
+tools/
+└── generate_vehicle_table.py   # Offline generator for gta6_vehicle_data.h/.cpp from pinned vehicles.tsv
 tests/
 └── vicerpc_tests.cpp           # Standalone unit tests + --live-ipc Discord preview tool
 cmake/
@@ -26,7 +30,7 @@ cmake/
 ```
 
 ### Strict Dependency Rule
-- **Keep `config`, `logger`, `game_state`, `lookup_tables`, `presence_formatter`, and `discord_ipc` 100% free of ViceHook headers.**
+- **Keep `config`, `logger`, `game_state`, `gta6_vehicle_data`, `gta6_world_data`, `lookup_tables`, `presence_formatter`, and `discord_ipc` 100% free of ViceHook headers.**
 - This guarantees `ViceRPC_tests.exe` compiles and runs natively without ViceHook or GTA VI.
 
 ---
@@ -34,9 +38,10 @@ cmake/
 ## 2. Threading & Hot-Reload Invariants
 
 1. **Never block the ViceHook script fiber (`scriptMain`)** with Win32 pipe I/O or file I/O. `scriptMain` only polls GTA VI natives, swaps `g_latestState` under `g_stateMutex`, and calls `WAIT(500)`.
-2. **Respect the Windows DLL Loader Lock**:
-   - Do **not** spawn `std::thread` inside `DllMain(DLL_PROCESS_ATTACH)` — `StartWorkerIfNeeded()` spawns the worker on the first tick of `scriptMain()`.
-   - In `DllMain(DLL_PROCESS_DETACH)`, only `join()` the worker thread when `lpvReserved == nullptr` (dynamic unload / ViceHook hot-reload). When `lpvReserved != nullptr` (process exit), skip joining.
+2. **Respect the Windows DLL Loader Lock & Hot-Reload Refcounts**:
+   - Do **not** spawn threads inside `DllMain(DLL_PROCESS_ATTACH)` — `StartWorkerIfNeeded()` spawns the worker on the first tick of `scriptMain()`.
+   - Use Win32 `CreateThread` (not `std::thread` / `_beginthreadex`) for the IPC worker thread: MSVC's `_beginthreadex` pins the DLL module refcount until thread exit, which prevents ViceHook's `FreeLibrary` hot-reload from ever firing `DLL_PROCESS_DETACH`.
+   - In `DllMain(DLL_PROCESS_DETACH)`, do **not** call `WaitForSingleObject` / `join()` on the worker thread (which deadlocks under the loader lock); instead signal `g_running = false` under `g_stateMutex`, wait on `g_doneCv` when `lpvReserved == nullptr`, and let the worker return cleanly.
 3. **Never block on pipe reads**:
    - Always check `PeekNamedPipe` before `ReadFile` in `discord_ipc.cpp` so a stalled Discord client cannot deadlock shutdown or hot-reload.
 4. **Dormant when unconfigured**:

@@ -42,19 +42,25 @@ std::string DiscordIpcClient::EscapeJson(const std::string& input) {
     return out;
 }
 
-bool DiscordIpcClient::Connect(const std::string& clientId) {
+bool DiscordIpcClient::Connect(const std::string& clientId, const std::atomic<bool>* running) {
     Disconnect();
     lastReply_.clear();
     lastError_.clear();
 
+    auto isCancelled = [&]() -> bool {
+        return running != nullptr && !running->load(std::memory_order_acquire);
+    };
+
     for (int i = 0; i < 10; ++i) {
+        if (isCancelled()) return false;
+
         wchar_t pipeName[64];
         std::swprintf(pipeName, 64, L"\\\\.\\pipe\\discord-ipc-%d", i);
 
         HANDLE h = CreateFileW(pipeName, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                                OPEN_EXISTING, 0, nullptr);
         if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) {
-            if (WaitNamedPipeW(pipeName, 500)) {
+            if (!isCancelled() && WaitNamedPipeW(pipeName, 200)) {
                 h = CreateFileW(pipeName, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                                 OPEN_EXISTING, 0, nullptr);
             }
@@ -74,6 +80,10 @@ bool DiscordIpcClient::Connect(const std::string& clientId) {
 
         // Brief non-blocking wait (up to 1s) for Discord's READY frame.
         for (int attempt = 0; attempt < 20; ++attempt) {
+            if (isCancelled()) {
+                Disconnect();
+                return false;
+            }
             uint32_t op = 0;
             std::string reply;
             bool hadData = false;

@@ -14,7 +14,6 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
-#include <thread>
 
 namespace {
 
@@ -32,7 +31,10 @@ std::condition_variable g_wakeCv;
 std::condition_variable g_doneCv;
 vicerpc::GameState g_latestState;
 
-std::thread g_workerThread;
+// Raw Win32 thread handle (CreateThread) instead of std::thread / _beginthreadex:
+// MSVC's _beginthreadex pins the DLL module refcount until the thread exits,
+// which prevents ViceHook's FreeLibrary hot-reload from ever firing DLL_PROCESS_DETACH.
+HANDLE g_workerHandle = nullptr;
 
 int64_t CurrentUnixEpochSec() {
     auto now = std::chrono::system_clock::now();
@@ -44,7 +46,10 @@ void IpcWorkerLoop() {
 
     struct DoneGuard {
         ~DoneGuard() {
-            g_workerDone.store(true, std::memory_order_release);
+            {
+                std::lock_guard<std::mutex> lock(g_stateMutex);
+                g_workerDone.store(true, std::memory_order_release);
+            }
             g_doneCv.notify_all();
         }
     } doneGuard;
@@ -69,8 +74,7 @@ void IpcWorkerLoop() {
     PriorityTier lastSentTier = PriorityTier::FreeRoam;
     int lastSentWantedLevel = 0;
     bool lastSentInVehicle = false;
-    bool lastSentMoving = false;
-    OnFootActivity lastSentActivityKind = OnFootActivity::Exploring;
+    uint64_t lastSentVehicleModelKey = 0;
     std::string lastSentZone;
     DiscordActivity lastSentActivity;
     bool hasSentOnce = false;
@@ -79,7 +83,10 @@ void IpcWorkerLoop() {
 
     while (g_running.load(std::memory_order_acquire)) {
         if (!ipc.IsConnected()) {
-            if (!ipc.Connect(g_config.clientId)) {
+            if (!ipc.Connect(g_config.clientId, &g_running)) {
+                if (!g_running.load(std::memory_order_acquire)) {
+                    break;
+                }
                 int waitSec = kBackoffSec[backoffIdx];
                 if (backoffIdx + 1 < (sizeof(kBackoffSec) / sizeof(kBackoffSec[0]))) {
                     ++backoffIdx;
@@ -119,13 +126,11 @@ void IpcWorkerLoop() {
 
         const auto now = Clock::now();
         const PriorityTier currentTier = formatter.ClassifyTier(snapshot);
-        const bool isMoving = snapshot.inVehicle && (snapshot.speedMetersPerSec >= 0.45f);
         const bool importantChange = hasSentOnce &&
             ((currentTier != lastSentTier) ||
              (snapshot.wantedLevel != lastSentWantedLevel) ||
              (snapshot.inVehicle != lastSentInVehicle) ||
-             (isMoving != lastSentMoving) ||
-             (!snapshot.inVehicle && snapshot.onFootActivity != lastSentActivityKind) ||
+             (snapshot.inVehicle && snapshot.vehicleModelKey != lastSentVehicleModelKey) ||
              (snapshot.zoneName != lastSentZone));
 
         const auto sinceLastSend = hasSentOnce
@@ -156,8 +161,7 @@ void IpcWorkerLoop() {
                     lastSentTier = formatted.tier;
                     lastSentWantedLevel = snapshot.wantedLevel;
                     lastSentInVehicle = snapshot.inVehicle;
-                    lastSentMoving = isMoving;
-                    lastSentActivityKind = snapshot.onFootActivity;
+                    lastSentVehicleModelKey = snapshot.vehicleModelKey;
                     lastSentZone = snapshot.zoneName;
                     lastSentActivity = formatted.activity;
                     hasSentOnce = true;
@@ -194,11 +198,21 @@ void IpcWorkerLoop() {
     }
 }
 
+DWORD WINAPI IpcWorkerThreadProc(LPVOID) {
+    IpcWorkerLoop();
+    return 0;
+}
+
 void StartWorkerIfNeeded() {
     bool expected = false;
     if (g_workerStarted.compare_exchange_strong(expected, true)) {
         g_running.store(true, std::memory_order_release);
-        g_workerThread = std::thread(IpcWorkerLoop);
+        g_workerDone.store(false, std::memory_order_release);
+        g_workerHandle = CreateThread(nullptr, 0, IpcWorkerThreadProc, nullptr, 0, nullptr);
+        if (!g_workerHandle) {
+            g_workerDone.store(true, std::memory_order_release);
+            g_workerStarted.store(false, std::memory_order_release);
+        }
     }
 }
 
@@ -222,7 +236,6 @@ void scriptMain() {
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpvReserved) {
     switch (reason) {
         case DLL_PROCESS_ATTACH: {
-            DisableThreadLibraryCalls(hModule);
             g_module = hModule;
 
             std::wstring dir = vicerpc::GetModuleDirectory(hModule);
@@ -243,18 +256,26 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpvReserved) {
             break;
         }
         case DLL_PROCESS_DETACH: {
-            g_running.store(false, std::memory_order_release);
+            {
+                std::lock_guard<std::mutex> lock(g_stateMutex);
+                g_running.store(false, std::memory_order_release);
+            }
             g_wakeCv.notify_all();
 
-            // Wait briefly for the worker loop to clear activity & close the pipe
-            // without calling std::thread::join() under the Windows loader lock.
+            // Wait for the worker loop to clear activity & close the pipe without
+            // calling WaitForSingleObject(g_workerHandle) under the Windows loader lock.
             if (lpvReserved == nullptr && g_workerStarted.load(std::memory_order_acquire)) {
-                std::unique_lock<std::mutex> lock(g_stateMutex);
-                g_doneCv.wait_for(lock, std::chrono::milliseconds(750), [] {
-                    return g_workerDone.load(std::memory_order_acquire);
-                });
-                if (g_workerThread.joinable()) {
-                    g_workerThread.detach();
+                {
+                    std::unique_lock<std::mutex> lock(g_stateMutex);
+                    g_doneCv.wait_for(lock, std::chrono::milliseconds(1000), [] {
+                        return g_workerDone.load(std::memory_order_acquire);
+                    });
+                }
+                // Brief grace period so IpcWorkerThreadProc returns into kernel32 before unmap.
+                Sleep(20);
+                if (g_workerHandle) {
+                    CloseHandle(g_workerHandle);
+                    g_workerHandle = nullptr;
                 }
             }
 

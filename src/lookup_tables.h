@@ -14,8 +14,9 @@ struct ZoneInfo {
 
 struct VehicleInfo {
     const char* name = nullptr;
+    const char* manufacturer = nullptr;
     const char* className = nullptr;
-    VehicleKind kind = VehicleKind::Car;
+    VehicleKind kind = VehicleKind::None;
 };
 
 // Jenkins one-at-a-time lowercase hash (matches RAGE / ViceHook joaat).

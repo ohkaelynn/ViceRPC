@@ -65,6 +65,7 @@ add_library(ViceRPC SHARED
   src/dllmain.cpp
   src/config.cpp
   src/logger.cpp
+  src/gta6_vehicle_data.cpp
   src/gta6_world_data.cpp
   src/lookup_tables.cpp
   src/presence_formatter.cpp
@@ -112,6 +113,7 @@ if(VICERPC_BUILD_TESTS)
     tests/vicerpc_tests.cpp
     src/config.cpp
     src/logger.cpp
+    src/gta6_vehicle_data.cpp
     src/gta6_world_data.cpp
     src/lookup_tables.cpp
     src/presence_formatter.cpp

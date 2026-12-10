@@ -4,7 +4,8 @@ Discord Rich Presence mod (`ViceRPC.asi`) for **Grand Theft Auto VI** (offline s
 
 - **Zero external DLL dependencies** — built-in Win32 Named Pipe Discord IPC client (`\\.\pipe\discord-ipc-0..9`) and static MSVC CRT (`/MT`).
 - **ViceHook hot-reload safe** — GTA VI natives poll on the ViceHook script fiber while all Discord IPC runs on a dedicated worker thread.
-- **Unified Live Presence** — shows your live Action + Leonida District on Line 1 and Speed + Time/Weather context on Line 2 (portrait badge shows Jason/Lucia without cluttering the text), with **Wanted (`★★★☆☆`)** always taking top priority.
+- **Unified Live Presence** — shows your live Action + Vehicle + Leonida District on Line 1 and Speed + In-Game Time on Line 2 (portrait badge shows Jason/Lucia without cluttering the text), with **Wanted (`★★★☆☆`)** always taking top priority.
+- **64-Bit Vehicle Names** — resolves 324 GTA VI vehicle display names automatically from full 64-bit model keys (while preserving live boat/train checks).
 - **Original Fan-Made Icon Pack Included** — 3 `512x512` PNGs in `assets/` (`gtavi_logo.png`, `char_jason.png`, `char_lucia.png`) ready to upload to your Discord Developer Portal app (zero game assets or trademarks).
 - **Real Leonida Districts** — 128 exact 2D zone polygons and 159 named neighborhoods/landmarks resolved live from player coordinates.
 
@@ -17,18 +18,18 @@ Discord Rich Presence mod (`ViceRPC.asi`) for **Grand Theft Auto VI** (offline s
 ┌─────────────────────────────────┐    ┌─────────────────────────────────┐
 │ [Large: gtavi_logo]             │    │ [Large: gtavi_logo]             │
 │   └─[Small: char_lucia]         │    │   └─[Small: char_lucia]         │
-│ Wanted (★★★☆☆)                  │    │ Cruising through Vice Civic     │
-│ Fleeing through Shady Grove     │    │ Center                          │
-│ Mall (84 MPH)                   │    │ 39 MPH • 2:40 PM • Clear Skies  │
-│ 00:04:00 elapsed                │    │ 00:07:00 elapsed                │
-└─────────────────────────────────┘    └─────────────────────────────────┘
+│ Wanted (★★★☆☆)                  │    │ Driving '95 Cheetah • Balsero   │
+│ Fleeing in Caracara 4x4         │    │ 84 MPH • 3:32 PM                │
+│ (84 MPH)                        │    │ 00:07:00 elapsed                │
+│ 00:04:00 elapsed                │    └─────────────────────────────────┘
+└─────────────────────────────────┘
 
 [On Foot / Swimming / Diving]           [Parked]
 ┌─────────────────────────────────┐    ┌─────────────────────────────────┐
 │ [Large: gtavi_logo]             │    │ [Large: gtavi_logo]             │
 │   └─[Small: char_jason]         │    │   └─[Small: char_jason]         │
-│ Swimming in Washington Beach    │    │ Cruising through Little Cuba    │
-│ 6:15 PM • Clear Skies           │    │ Parked • 8:45 PM • Clear Night  │
+│ Swimming in Washington Beach    │    │ Driving Astron • Belville Town  │
+│ 6:15 PM                         │    │ Parked • 12:09 AM               │
 │ 00:12:30 elapsed                │    │ 00:18:10 elapsed                │
 └─────────────────────────────────┘    └─────────────────────────────────┘
 ```

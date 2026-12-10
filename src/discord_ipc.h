@@ -2,6 +2,7 @@
 
 #include "presence_formatter.h"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -16,7 +17,8 @@ public:
     DiscordIpcClient& operator=(const DiscordIpcClient&) = delete;
 
     // Attempts to connect to \\.\pipe\discord-ipc-0..9 and complete Op 0 handshake.
-    bool Connect(const std::string& clientId);
+    // If `running` is non-null and becomes false, aborts promptly for clean hot-reload.
+    bool Connect(const std::string& clientId, const std::atomic<bool>* running = nullptr);
 
     // Cleanly sends Op 2 CLOSE and closes the Win32 pipe handle.
     void Disconnect();

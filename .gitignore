@@ -16,3 +16,7 @@ third_party/vicehook/
 *.sln.docstates
 .vscode/
 .idea/
+
+# Python cache
+__pycache__/
+*.pyc
