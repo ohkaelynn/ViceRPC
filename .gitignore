@@ -1,0 +1,18 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+
+# Third-party SDK clone
+third_party/vicehook/
+
+# Runtime logs and local user configs
+*.log
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.sln.docstates
+.vscode/
+.idea/
