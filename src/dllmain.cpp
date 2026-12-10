@@ -68,6 +68,8 @@ void IpcWorkerLoop() {
     auto lastSlideRotateTime = Clock::time_point{};
     PriorityTier lastSentTier = PriorityTier::FreeRoam;
     int lastSentWantedLevel = 0;
+    bool lastSentInVehicle = false;
+    std::string lastSentZone;
     DiscordActivity lastSentActivity;
     bool hasSentOnce = false;
 
@@ -115,8 +117,11 @@ void IpcWorkerLoop() {
 
         const auto now = Clock::now();
         const PriorityTier currentTier = formatter.ClassifyTier(snapshot);
-        const bool tierChanged = hasSentOnce &&
-            ((currentTier != lastSentTier) || (snapshot.wantedLevel != lastSentWantedLevel));
+        const bool importantChange = hasSentOnce &&
+            ((currentTier != lastSentTier) ||
+             (snapshot.wantedLevel != lastSentWantedLevel) ||
+             (snapshot.inVehicle != lastSentInVehicle) ||
+             (snapshot.zoneName != lastSentZone));
 
         const auto sinceLastSend = hasSentOnce
             ? std::chrono::duration_cast<std::chrono::seconds>(now - lastSendTime).count()
@@ -126,12 +131,13 @@ void IpcWorkerLoop() {
             : 9999;
 
         const bool shouldRotateSlide =
+            g_config.rotationEnabled &&
             (currentTier == PriorityTier::FreeRoam) &&
             (sinceLastRotate >= g_config.updateIntervalSec);
 
         const bool shouldSend =
             !hasSentOnce ||
-            (tierChanged && sinceLastSend >= g_config.minStateChangeSec) ||
+            (importantChange && sinceLastSend >= g_config.minStateChangeSec) ||
             (sinceLastSend >= g_config.updateIntervalSec);
 
         if (shouldSend) {
@@ -144,6 +150,8 @@ void IpcWorkerLoop() {
                     }
                     lastSentTier = formatted.tier;
                     lastSentWantedLevel = snapshot.wantedLevel;
+                    lastSentInVehicle = snapshot.inVehicle;
+                    lastSentZone = snapshot.zoneName;
                     lastSentActivity = formatted.activity;
                     hasSentOnce = true;
 

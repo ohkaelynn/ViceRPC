@@ -18,7 +18,7 @@ enum class TimeFormat {
 struct Config {
     // [Discord]
     std::string clientId;
-    int updateIntervalSec = 30;
+    int updateIntervalSec = 15;
     int minStateChangeSec = 5;
     bool showElapsedTimer = true;
 
@@ -36,8 +36,8 @@ struct Config {
     bool showTimeWeather = true;
     bool showPaused = false;
 
-    // [Rotation]
-    bool rotationEnabled = true;
+    // [Rotation] (legacy/optional — unified live layout is default)
+    bool rotationEnabled = false;
     std::vector<std::string> slides = {"vehicle", "activity", "weather"};
 
     // [Assets]

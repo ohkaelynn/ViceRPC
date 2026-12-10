@@ -15,7 +15,7 @@ constexpr const char* kDefaultIniContent =
 R"([Discord]
 ; Create an application at https://discord.com/developers/applications
 ClientId=YOUR_DISCORD_CLIENT_ID_HERE
-UpdateIntervalSec=30
+UpdateIntervalSec=15
 MinStateChangeSec=5
 ShowElapsedTimer=true
 
@@ -34,11 +34,6 @@ ShowActivity=true
 ShowWeapon=false
 ShowTimeWeather=true
 ShowPaused=false
-
-[Rotation]
-Enabled=true
-; Comma-separated order of Free Roam slides: vehicle,activity,weather (optional: location,weapon)
-Slides=vehicle,activity,weather
 
 [Assets]
 ; Override Discord Developer Portal asset keys (or use direct https:// image URLs)
@@ -234,7 +229,7 @@ Config LoadOrCreateConfig(const std::wstring& iniPath, bool* wasGenerated) {
 
         if (section == "discord") {
             if (key == "clientid") cfg.clientId = val;
-            else if (key == "updateintervalsec") cfg.updateIntervalSec = ParseInt(val, 30, 5, 300);
+            else if (key == "updateintervalsec") cfg.updateIntervalSec = ParseInt(val, 15, 5, 300);
             else if (key == "minstatechangesec") cfg.minStateChangeSec = ParseInt(val, 5, 1, 60);
             else if (key == "showelapsedtimer") cfg.showElapsedTimer = ParseBool(val, true);
         } else if (section == "formatting") {
@@ -255,7 +250,7 @@ Config LoadOrCreateConfig(const std::wstring& iniPath, bool* wasGenerated) {
             else if (key == "showtimeweather") cfg.showTimeWeather = ParseBool(val, true);
             else if (key == "showpaused") cfg.showPaused = ParseBool(val, false);
         } else if (section == "rotation") {
-            if (key == "enabled") cfg.rotationEnabled = ParseBool(val, true);
+            if (key == "enabled") cfg.rotationEnabled = ParseBool(val, false);
             else if (key == "slides") {
                 auto parsed = ParseCsv(val);
                 if (!parsed.empty()) cfg.slides = std::move(parsed);

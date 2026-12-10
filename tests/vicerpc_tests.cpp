@@ -47,12 +47,13 @@ void TestConfigAutoGenAndParse() {
     Config defCfg = LoadOrCreateConfig(path, &generated);
     EXPECT(generated == true);
     EXPECT(!defCfg.hasValidClientId());
-    EXPECT(defCfg.updateIntervalSec == 30);
+    EXPECT(defCfg.updateIntervalSec == 15);
     EXPECT(defCfg.minStateChangeSec == 5);
     EXPECT(defCfg.speedUnit == SpeedUnit::MPH);
     EXPECT(defCfg.timeFormat == TimeFormat::Hour12);
     EXPECT(defCfg.showWeapon == false);
     EXPECT(defCfg.showPaused == false);
+    EXPECT(defCfg.rotationEnabled == false);
 
     // Overwrite with custom config including UTF-8 BOM and inline comments.
     const std::string custom =
@@ -156,51 +157,56 @@ void TestPriorityHierarchy() {
     gs.inMission = true;
     gs.isDead = true;
 
-    // 1. Dead beats everything
-    auto r1 = fmt.Format(gs, 1000, false);
-    EXPECT(r1.tier == PriorityTier::DeadOrBusted);
-    EXPECT(r1.activity.details == "Wasted");
-    EXPECT(r1.activity.state == "In Vice Beach");
-    EXPECT(r1.activity.smallImageKey == "char_lucia");
-
-    // 2. Busted
-    gs.isDead = false;
-    gs.isBusted = true;
-    auto r1b = fmt.Format(gs, 1000, false);
-    EXPECT(r1b.tier == PriorityTier::DeadOrBusted);
-    EXPECT(r1b.activity.details == "Busted");
-    EXPECT(r1b.activity.smallImageKey == "char_lucia");
-
-    // 3. In Mission beats Wanted & Paused (keeps Unicode stars in state + portrait small icon)
-    gs.isBusted = false;
-    auto r2 = fmt.Format(gs, 1000, false);
-    EXPECT(r2.tier == PriorityTier::InMission);
-    EXPECT(r2.activity.details == "On a Mission");
-    EXPECT(r2.activity.state == "Wanted (\xE2\x98\x85\xE2\x98\x85\xE2\x98\x85\xE2\x98\x86\xE2\x98\x86)");
-    EXPECT(r2.activity.smallImageKey == "char_lucia");
-
-    // 4. Wanted beats Paused, uses Unicode stars + protagonist portrait
-    gs.inMission = false;
+    // 1. Wanted is ALWAYS top priority when player has stars
     gs.inVehicle = true;
     gs.vehicleName = "Cheetah Classic";
     gs.speedMetersPerSec = 37.55f;  // ~84 MPH
+    auto r1 = fmt.Format(gs, 1000, false);
+    EXPECT(r1.tier == PriorityTier::Wanted);
+    EXPECT(r1.activity.details == "Wanted (\xE2\x98\x85\xE2\x98\x85\xE2\x98\x85\xE2\x98\x86\xE2\x98\x86)");
+    EXPECT(r1.activity.state == "Fleeing in Cheetah Classic (84 MPH)");
+    EXPECT(r1.activity.smallImageKey == "char_lucia");
+
+    // 2. Dead beats Mission & Paused when not wanted
+    gs.wantedLevel = 0;
+    auto r2 = fmt.Format(gs, 1000, false);
+    EXPECT(r2.tier == PriorityTier::DeadOrBusted);
+    EXPECT(r2.activity.details == "Wasted");
+    EXPECT(r2.activity.state == "In Vice Beach");
+    EXPECT(r2.activity.smallImageKey == "char_lucia");
+
+    // 3. Busted
+    gs.isDead = false;
+    gs.isBusted = true;
+    auto r2b = fmt.Format(gs, 1000, false);
+    EXPECT(r2b.tier == PriorityTier::DeadOrBusted);
+    EXPECT(r2b.activity.details == "Busted");
+    EXPECT(r2b.activity.smallImageKey == "char_lucia");
+
+    // 4. In Mission beats Paused
+    gs.isBusted = false;
     auto r3 = fmt.Format(gs, 1000, false);
-    EXPECT(r3.tier == PriorityTier::Wanted);
-    EXPECT(r3.activity.details == "Wanted (\xE2\x98\x85\xE2\x98\x85\xE2\x98\x85\xE2\x98\x86\xE2\x98\x86)");
-    EXPECT(r3.activity.state == "Fleeing in Cheetah Classic (84 MPH)");
+    EXPECT(r3.tier == PriorityTier::InMission);
+    EXPECT(r3.activity.details == "On a Mission");
     EXPECT(r3.activity.smallImageKey == "char_lucia");
 
     // 5. Paused beats Free Roam
-    gs.wantedLevel = 0;
+    gs.inMission = false;
     auto r4 = fmt.Format(gs, 1000, false);
     EXPECT(r4.tier == PriorityTier::Paused);
     EXPECT(r4.activity.details == "Paused");
     EXPECT(r4.activity.smallImageKey == "char_lucia");
 
-    // 6. Free Roam
+    // 6. Unified Free Roam (Driving + ambient time/weather)
     gs.isPaused = false;
+    gs.hasClock = true;
+    gs.clockHours = 14;
+    gs.clockMinutes = 40;
+    gs.weatherName = "Clear Skies";
     auto r5 = fmt.Format(gs, 1000, false);
     EXPECT(r5.tier == PriorityTier::FreeRoam);
+    EXPECT(r5.activity.details == "Driving Cheetah Classic \xE2\x80\xA2 Vice Beach");
+    EXPECT(r5.activity.state == "84 MPH \xE2\x80\xA2 2:40 PM \xE2\x80\xA2 Clear Skies");
     EXPECT(r5.activity.largeImageKey == "zone_vice_beach");
     EXPECT(r5.activity.smallImageKey == "char_lucia");
     EXPECT(r5.activity.startTimestamp == 1000);
@@ -211,6 +217,7 @@ void TestFreeRoamSlideRotationAndSkipping() {
     Config cfg;
     cfg.speedUnit = SpeedUnit::KPH;
     cfg.timeFormat = TimeFormat::Hour12;
+    cfg.rotationEnabled = true;
     cfg.showWeapon = true;
     cfg.slides = {"location", "vehicle", "activity", "weapon", "weather"};
     PresenceFormatter fmt(cfg);

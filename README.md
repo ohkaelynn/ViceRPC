@@ -4,45 +4,34 @@ Discord Rich Presence mod (`ViceRPC.asi`) for **Grand Theft Auto VI** (offline s
 
 - **Zero external DLL dependencies** — built-in Win32 Named Pipe Discord IPC client (`\\.\pipe\discord-ipc-0..9`) and static MSVC CRT (`/MT`).
 - **ViceHook hot-reload safe** — GTA VI natives poll on the ViceHook script fiber while all Discord IPC runs on a dedicated worker thread.
-- **Smart Priority + Rotating Slides** — high-priority states immediately override rotating Free Roam slides (`location`, `vehicle`, `activity`, `weapon`, `weather`), skipping inapplicable slides automatically.
+- **Unified Live Presence** — shows your live Action + Leonida District on Line 1 and Speed + Time/Weather context on Line 2 (portrait badge shows Jason/Lucia without cluttering the text), with **Wanted (`★★★☆☆`)** always taking top priority.
 - **Original Fan-Made Icon Pack Included** — 3 `512x512` PNGs in `assets/` (`gtavi_logo.png`, `char_jason.png`, `char_lucia.png`) ready to upload to your Discord Developer Portal app (zero game assets or trademarks).
-- **Graceful Early-Build Fallbacks** — guards optional natives with `nativeExists()`, stays dormant in online sessions, and can log unmapped 64-bit/32-bit hashes to `ViceRPC.log` for easy expansion.
+- **Real Leonida Districts** — 128 exact 2D zone polygons and 159 named neighborhoods/landmarks resolved live from player coordinates.
 
 ---
 
 ## Discord Rich Presence Examples
 
-### Priority Overrides (Highest → Lowest)
-
 ```text
-[1] Wasted / Busted                    [2] In Mission
+[Wanted — Always Top Priority]          [Driving — Unified Live Layout]
 ┌─────────────────────────────────┐    ┌─────────────────────────────────┐
 │ [Large: gtavi_logo]             │    │ [Large: gtavi_logo]             │
 │   └─[Small: char_lucia]         │    │   └─[Small: char_lucia]         │
-│ Wasted                          │    │ On a Mission                    │
-│ In Vice Beach                   │    │ Vice City • Lucia               │
-│ 00:42:15 elapsed                │    │ 00:42:15 elapsed                │
+│ Wanted (★★★☆☆)                  │    │ Cruising through Vice Civic     │
+│ Fleeing through Shady Grove     │    │ Center                          │
+│ Mall (84 MPH)                   │    │ 39 MPH • 2:40 PM • Clear Skies  │
+│ 00:04:00 elapsed                │    │ 00:07:00 elapsed                │
 └─────────────────────────────────┘    └─────────────────────────────────┘
 
-[3] Wanted (Police Chase)              [4] Paused
+[On Foot / Swimming / Diving]           [Parked]
 ┌─────────────────────────────────┐    ┌─────────────────────────────────┐
 │ [Large: gtavi_logo]             │    │ [Large: gtavi_logo]             │
 │   └─[Small: char_jason]         │    │   └─[Small: char_jason]         │
-│ Wanted (★★★☆☆)                  │    │ Paused                          │
-│ Fleeing in Cheetah Classic      │    │ In Leonida Keys                 │
-│ (84 MPH)                        │    │ 00:42:15 elapsed                │
+│ Swimming in Washington Beach    │    │ Cruising through Little Cuba    │
+│ 6:15 PM • Clear Skies           │    │ Parked • 8:45 PM • Clear Night  │
+│ 00:12:30 elapsed                │    │ 00:18:10 elapsed                │
 └─────────────────────────────────┘    └─────────────────────────────────┘
 ```
-
-### Free Roam Rotating Slides (Default 30s Interval)
-
-| Slide Key | Condition | Line 1 (`details`) | Line 2 (`state`) | Small Icon |
-| :--- | :--- | :--- | :--- | :--- |
-| `location` | Always | `Cruising through Vice Beach` / `Exploring Vice Beach` | `Ocean Drive` *(or `Playing as Jason`)* | `char_jason` / `char_lucia` |
-| `vehicle` | In vehicle *(skipped on foot)* | `Driving Cheetah Classic` / `Boating Dinghy` | `84 MPH • Sports Classic` | `char_jason` / `char_lucia` |
-| `activity` | On foot *(skipped in vehicle)* | `Swimming in Leonida Keys` / `Sprinting through Port Gellhorn` | `Playing as Lucia` | `char_jason` / `char_lucia` |
-| `weapon` | Unarmed or mapped/classified | `Armed with Pistol` / `Unarmed` | `Health 100%` | `char_jason` / `char_lucia` |
-| `weather` | Clock or weather available | `Vice City • 8:45 PM` | `Thunderstorm` | `char_jason` / `char_lucia` |
 
 ---
 

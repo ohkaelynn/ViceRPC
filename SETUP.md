@@ -61,21 +61,19 @@ This guide walks through installing `ViceRPC.asi`, setting up your Discord Appli
 | Section | Key | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `[Discord]` | `ClientId` | `YOUR_DISCORD_CLIENT_ID_HERE` | Numeric Discord Application ID (required). |
-| `[Discord]` | `UpdateIntervalSec` | `30` | Seconds between Free Roam slide rotations (`5`–`300`). |
-| `[Discord]` | `MinStateChangeSec` | `5` | Minimum seconds between immediate priority overrides (`1`–`60`). |
+| `[Discord]` | `UpdateIntervalSec` | `15` | Seconds between regular Free Roam updates (`5`–`300`). |
+| `[Discord]` | `MinStateChangeSec` | `5` | Minimum seconds between fast-path updates (Wanted, Driving/On-Foot, District changes). |
 | `[Discord]` | `ShowElapsedTimer` | `true` | Shows total session elapsed time since connecting. |
 | `[Formatting]` | `SpeedUnit` | `MPH` | `MPH` or `KPH`. |
 | `[Formatting]` | `TimeFormat` | `12h` | `12h` (`8:45 PM`) or `24h` (`20:45`). |
-| `[Features]` | `ShowLocation` | `true` | Enables Leonida district/neighborhood detection. |
-| `[Features]` | `ShowCharacter` | `true` | Enables protagonist small portrait & tooltip. |
-| `[Features]` | `ShowVehicle` | `true` | Enables `vehicle` slide while in a vehicle. |
-| `[Features]` | `ShowWanted` | `true` | Enables Wanted priority override (`Wanted (★★★☆☆)`). |
-| `[Features]` | `ShowActivity` | `true` | Enables on-foot `activity` slide (walking, swimming, diving, sprinting, etc.). |
-| `[Features]` | `ShowWeapon` | `false` | Optional `weapon` + health slide. |
-| `[Features]` | `ShowTimeWeather` | `true` | Enables `weather` + in-game clock slide. |
+| `[Features]` | `ShowLocation` | `true` | Enables live Leonida district/neighborhood detection. |
+| `[Features]` | `ShowCharacter` | `true` | Enables protagonist small portrait & hover tooltip. |
+| `[Features]` | `ShowVehicle` | `true` | Enables driving/boating/speed status while in a vehicle. |
+| `[Features]` | `ShowWanted` | `true` | Enables top-priority Wanted display (`Wanted (★★★☆☆)`). |
+| `[Features]` | `ShowActivity` | `true` | Enables on-foot activity verbs (walking, swimming, diving, sprinting, etc.). |
+| `[Features]` | `ShowWeapon` | `false` | Optional weapon status (used if `[Rotation] Enabled=true`). |
+| `[Features]` | `ShowTimeWeather` | `true` | Appends in-game clock & weather as ambient context on Line 2. |
 | `[Features]` | `ShowPaused` | `false` | Optional Paused priority override. |
-| `[Rotation]` | `Enabled` | `true` | Set `false` to pin only the first eligible slide. |
-| `[Rotation]` | `Slides` | `vehicle,activity,weather` | Comma-separated slide order (`location`, `weapon` also available). |
 | `[Debug]` | `EnableLog` | `false` | Writes `ViceRPC.log` next to `ViceRPC.asi`. |
 | `[Debug]` | `DumpUnknownHashes` | `false` | Logs each unmapped hash once to `ViceRPC.log`. |
 

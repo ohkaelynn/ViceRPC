@@ -36,9 +36,9 @@ PresenceFormatter::PresenceFormatter(const Config& config) : cfg_(config) {}
 
 PriorityTier PresenceFormatter::ClassifyTier(const GameState& gs) const {
     if (!gs.valid) return PriorityTier::FreeRoam;
+    if (cfg_.showWanted && gs.wantedLevel > 0) return PriorityTier::Wanted;
     if (gs.isDead || gs.isBusted) return PriorityTier::DeadOrBusted;
     if (gs.inMission) return PriorityTier::InMission;
-    if (cfg_.showWanted && gs.wantedLevel > 0) return PriorityTier::Wanted;
     if (cfg_.showPaused && gs.isPaused) return PriorityTier::Paused;
     return PriorityTier::FreeRoam;
 }
@@ -293,9 +293,41 @@ FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t session
     result.tier = ClassifyTier(gs);
 
     const std::string zone = GetZoneOrDefault(gs);
-    const std::string charName = GetCharacterName(gs);
 
-    // 1. Dead / Wasted or Busted
+    auto buildAmbientContext = [&]() -> std::string {
+        if (!cfg_.showTimeWeather) return {};
+        std::string ctx;
+        if (gs.hasClock) {
+            ctx = FormatClock(gs.clockHours, gs.clockMinutes);
+        }
+        if (!gs.weatherName.empty()) {
+            if (!ctx.empty()) ctx += kBullet;
+            ctx += gs.weatherName;
+        }
+        return ctx;
+    };
+
+    // 1. Wanted (Top priority — ALWAYS shown whenever player has stars)
+    if (result.tier == PriorityTier::Wanted) {
+        int clamped = std::max(1, std::min(5, gs.wantedLevel));
+        act.details = FormatWantedStars(clamped);
+        if (gs.inVehicle) {
+            if (!gs.vehicleName.empty()) {
+                act.state = "Fleeing in " + gs.vehicleName + " (" + FormatSpeed(gs.speedMetersPerSec) + ")";
+            } else if (gs.speedMetersPerSec >= 0.45f) {
+                act.state = "Fleeing through " + zone + " (" + FormatSpeed(gs.speedMetersPerSec) + ")";
+            } else {
+                act.state = "In a vehicle in " + zone;
+            }
+        } else {
+            act.state = "On foot in " + zone;
+        }
+        ApplyCharacterSmallImage(gs, act);
+        SanitizeActivity(act);
+        return result;
+    }
+
+    // 2. Dead / Wasted or Busted
     if (result.tier == PriorityTier::DeadOrBusted) {
         if (gs.isBusted) {
             act.details = "Busted";
@@ -319,40 +351,17 @@ FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t session
         return result;
     }
 
-    // 2. In Mission
+    // 3. In Mission
     if (result.tier == PriorityTier::InMission) {
         act.details = "On a Mission";
-        if (cfg_.showWanted && gs.wantedLevel > 0) {
-            act.state = FormatWantedStars(gs.wantedLevel);
-        } else {
-            act.state = !charName.empty() ? (zone + kBullet + charName) : zone;
-        }
+        std::string ambient = buildAmbientContext();
+        act.state = !ambient.empty() ? (zone + kBullet + ambient) : zone;
         ApplyCharacterSmallImage(gs, act);
         SanitizeActivity(act);
         return result;
     }
 
-    // 3. Wanted (Police Chase — Unicode stars in details, portrait in small icon)
-    if (result.tier == PriorityTier::Wanted) {
-        int clamped = std::max(1, std::min(5, gs.wantedLevel));
-        act.details = FormatWantedStars(clamped);
-        if (gs.inVehicle) {
-            if (!gs.vehicleName.empty()) {
-                act.state = "Fleeing in " + gs.vehicleName + " (" + FormatSpeed(gs.speedMetersPerSec) + ")";
-            } else if (gs.speedMetersPerSec >= 0.45f) {
-                act.state = "Fleeing at " + FormatSpeed(gs.speedMetersPerSec);
-            } else {
-                act.state = "In a vehicle in " + zone;
-            }
-        } else {
-            act.state = "On foot in " + zone;
-        }
-        ApplyCharacterSmallImage(gs, act);
-        SanitizeActivity(act);
-        return result;
-    }
-
-    // 4. Paused
+    // 4. Paused (optional)
     if (result.tier == PriorityTier::Paused) {
         act.details = "Paused";
         act.state = "In " + zone;
@@ -366,16 +375,13 @@ FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t session
         return result;
     }
 
-    // 5. Free Roam (Smart Rotating Slides)
+    // 5. Free Roam — Unified Live Layout (default) or Optional Rotating Slides
     ApplyCharacterSmallImage(gs, act);
 
-    if (!cfg_.slides.empty()) {
-        if (cfg_.rotationEnabled && advanceSlide) {
+    if (cfg_.rotationEnabled && !cfg_.slides.empty()) {
+        if (advanceSlide) {
             slideIndex_ = (slideIndex_ + 1) % cfg_.slides.size();
-        } else if (!cfg_.rotationEnabled) {
-            slideIndex_ = 0;
         }
-
         bool found = false;
         for (size_t offset = 0; offset < cfg_.slides.size(); ++offset) {
             size_t idx = (slideIndex_ + offset) % cfg_.slides.size();
@@ -385,13 +391,65 @@ FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t session
                 break;
             }
         }
-        if (!found) {
-            act.details = "Exploring " + zone;
-            act.state = !charName.empty() ? ("Playing as " + charName) : "Free Roam";
+        if (found) {
+            SanitizeActivity(act);
+            return result;
+        }
+    }
+
+    // Unified live Free Roam layout:
+    // Line 1: Action + Location
+    // Line 2: Speed (if driving) + Time + Weather (ambient context; portrait icon already shows character)
+    std::string ambient = buildAmbientContext();
+
+    if (cfg_.showVehicle && gs.inVehicle) {
+        if (!gs.vehicleName.empty()) {
+            std::string verb = GetVehicleVerb(gs.vehicleKind);
+            act.details = verb + " " + gs.vehicleName + (cfg_.showLocation ? (kBullet + zone) : "");
+        } else {
+            switch (gs.vehicleKind) {
+                case VehicleKind::Boat:       act.details = "Boating in " + zone; break;
+                case VehicleKind::Helicopter: act.details = "Flying over " + zone; break;
+                case VehicleKind::Plane:      act.details = "Flying over " + zone; break;
+                case VehicleKind::Bike:       act.details = "Riding through " + zone; break;
+                case VehicleKind::Train:      act.details = "Riding a Train through " + zone; break;
+                default:                      act.details = "Cruising through " + zone; break;
+            }
+        }
+        const bool isMoving = (gs.speedMetersPerSec >= 0.45f);
+        std::string speedStr = isMoving ? FormatSpeed(gs.speedMetersPerSec) : "Parked";
+        if (!ambient.empty()) {
+            act.state = speedStr + kBullet + ambient;
+        } else if (!gs.vehicleClass.empty()) {
+            act.state = speedStr + kBullet + gs.vehicleClass;
+        } else {
+            act.state = speedStr;
         }
     } else {
-        act.details = "Exploring " + zone;
-        act.state = !charName.empty() ? ("Playing as " + charName) : "Free Roam";
+        if (cfg_.showActivity) {
+            switch (gs.onFootActivity) {
+                case OnFootActivity::Diving:      act.details = "Diving in " + zone; break;
+                case OnFootActivity::Swimming:    act.details = "Swimming in " + zone; break;
+                case OnFootActivity::Parachuting: act.details = "Skydiving over " + zone; break;
+                case OnFootActivity::Falling:     act.details = "Freefalling in " + zone; break;
+                case OnFootActivity::Sprinting:   act.details = "Sprinting through " + zone; break;
+                case OnFootActivity::Running:     act.details = "Running through " + zone; break;
+                case OnFootActivity::Walking:     act.details = "Walking through " + zone; break;
+                default:                          act.details = "Exploring " + zone; break;
+            }
+        } else {
+            act.details = "Exploring " + zone;
+        }
+
+        if (!gs.streetName.empty() && !ambient.empty()) {
+            act.state = gs.streetName + kBullet + ambient;
+        } else if (!ambient.empty()) {
+            act.state = ambient;
+        } else if (!gs.streetName.empty()) {
+            act.state = gs.streetName;
+        } else {
+            act.state = "Free Roam";
+        }
     }
 
     SanitizeActivity(act);
