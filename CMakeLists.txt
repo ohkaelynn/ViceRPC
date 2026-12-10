@@ -36,7 +36,8 @@ else()
   set(VICEHOOK_DEF "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ViceHook.def")
   if(MSVC)
     set(VICEHOOK_IMPORT_LIB "${CMAKE_CURRENT_BINARY_DIR}/ViceHook.lib")
-    find_program(MSVC_LIB_TOOL lib REQUIRED)
+    get_filename_component(_msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    find_program(MSVC_LIB_TOOL NAMES lib lib.exe HINTS "${_msvc_bin_dir}" REQUIRED)
     add_custom_command(
       OUTPUT "${VICEHOOK_IMPORT_LIB}"
       COMMAND "${MSVC_LIB_TOOL}" /NOLOGO /MACHINE:X64 "/DEF:${VICEHOOK_DEF}" "/OUT:${VICEHOOK_IMPORT_LIB}"
