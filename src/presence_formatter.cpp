@@ -273,6 +273,7 @@ bool PresenceFormatter::TryFormatSlide(const std::string& slideKey, const GameSt
 }
 
 FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t sessionStartEpoch, bool advanceSlide) {
+    (void)advanceSlide;
     FormattedPresence result;
     DiscordActivity& act = result.activity;
 
@@ -375,31 +376,10 @@ FormattedPresence PresenceFormatter::Format(const GameState& gs, int64_t session
         return result;
     }
 
-    // 5. Free Roam — Unified Live Layout (default) or Optional Rotating Slides
-    ApplyCharacterSmallImage(gs, act);
-
-    if (cfg_.rotationEnabled && !cfg_.slides.empty()) {
-        if (advanceSlide) {
-            slideIndex_ = (slideIndex_ + 1) % cfg_.slides.size();
-        }
-        bool found = false;
-        for (size_t offset = 0; offset < cfg_.slides.size(); ++offset) {
-            size_t idx = (slideIndex_ + offset) % cfg_.slides.size();
-            if (TryFormatSlide(cfg_.slides[idx], gs, act.details, act.state)) {
-                slideIndex_ = idx;
-                found = true;
-                break;
-            }
-        }
-        if (found) {
-            SanitizeActivity(act);
-            return result;
-        }
-    }
-
-    // Unified live Free Roam layout:
+    // 5. Free Roam — Unified Live Layout
     // Line 1: Action + Location
-    // Line 2: Speed (if driving) + Time + Weather (ambient context; portrait icon already shows character)
+    // Line 2: Speed (if driving) + Time + Weather (portrait icon already shows Jason/Lucia)
+    ApplyCharacterSmallImage(gs, act);
     std::string ambient = buildAmbientContext();
 
     if (cfg_.showVehicle && gs.inVehicle) {

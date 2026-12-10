@@ -69,6 +69,8 @@ void IpcWorkerLoop() {
     PriorityTier lastSentTier = PriorityTier::FreeRoam;
     int lastSentWantedLevel = 0;
     bool lastSentInVehicle = false;
+    bool lastSentMoving = false;
+    OnFootActivity lastSentActivityKind = OnFootActivity::Exploring;
     std::string lastSentZone;
     DiscordActivity lastSentActivity;
     bool hasSentOnce = false;
@@ -117,10 +119,13 @@ void IpcWorkerLoop() {
 
         const auto now = Clock::now();
         const PriorityTier currentTier = formatter.ClassifyTier(snapshot);
+        const bool isMoving = snapshot.inVehicle && (snapshot.speedMetersPerSec >= 0.45f);
         const bool importantChange = hasSentOnce &&
             ((currentTier != lastSentTier) ||
              (snapshot.wantedLevel != lastSentWantedLevel) ||
              (snapshot.inVehicle != lastSentInVehicle) ||
+             (isMoving != lastSentMoving) ||
+             (!snapshot.inVehicle && snapshot.onFootActivity != lastSentActivityKind) ||
              (snapshot.zoneName != lastSentZone));
 
         const auto sinceLastSend = hasSentOnce
@@ -151,6 +156,8 @@ void IpcWorkerLoop() {
                     lastSentTier = formatted.tier;
                     lastSentWantedLevel = snapshot.wantedLevel;
                     lastSentInVehicle = snapshot.inVehicle;
+                    lastSentMoving = isMoving;
+                    lastSentActivityKind = snapshot.onFootActivity;
                     lastSentZone = snapshot.zoneName;
                     lastSentActivity = formatted.activity;
                     hasSentOnce = true;

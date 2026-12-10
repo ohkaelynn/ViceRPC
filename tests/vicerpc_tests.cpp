@@ -212,51 +212,46 @@ void TestPriorityHierarchy() {
     EXPECT(r5.activity.startTimestamp == 1000);
 }
 
-void TestFreeRoamSlideRotationAndSkipping() {
+void TestUnifiedFreeRoamLayout() {
     using namespace vicerpc;
     Config cfg;
     cfg.speedUnit = SpeedUnit::KPH;
     cfg.timeFormat = TimeFormat::Hour12;
-    cfg.rotationEnabled = true;
-    cfg.showWeapon = true;
-    cfg.slides = {"location", "vehicle", "activity", "weapon", "weather"};
     PresenceFormatter fmt(cfg);
 
-    // On foot: vehicle slide should be skipped automatically.
+    // On foot: swimming + ambient time/weather (no "Playing as ..." text clutter)
     GameState gs;
     gs.valid = true;
     gs.zoneName = "Port Gellhorn";
     gs.protagonist = Protagonist::Jason;
     gs.inVehicle = false;
     gs.onFootActivity = OnFootActivity::Swimming;
-    gs.isUnarmed = false;
-    gs.weaponName = "";  // unmapped -> weapon slide should be skipped cleanly!
     gs.hasClock = true;
     gs.clockHours = 0;
     gs.clockMinutes = 5;
     gs.weatherName = "Thunderstorm";
 
-    auto s0 = fmt.Format(gs, 0, false);  // location
-    EXPECT(s0.activity.details == "Exploring Port Gellhorn");
-    EXPECT(s0.activity.state == "Playing as Jason");
+    auto s0 = fmt.Format(gs, 0, false);
+    EXPECT(s0.activity.details == "Swimming in Port Gellhorn");
+    EXPECT(s0.activity.state == "12:05 AM \xE2\x80\xA2 Thunderstorm");
+    EXPECT(s0.activity.smallImageKey == "char_jason");
 
-    auto s1 = fmt.Format(gs, 0, true);   // skips vehicle -> activity
-    EXPECT(s1.activity.details == "Swimming in Port Gellhorn");
-
-    auto s2 = fmt.Format(gs, 0, true);   // skips unmapped weapon -> weather
-    EXPECT(s2.activity.details == "Port Gellhorn \xE2\x80\xA2 12:05 AM");
-    EXPECT(s2.activity.state == "Thunderstorm");
-
-    // Now in vehicle: activity slide should be skipped, vehicle shown in KPH.
+    // In vehicle (boat): boating + KPH + ambient time/weather
     gs.inVehicle = true;
     gs.vehicleKind = VehicleKind::Boat;
     gs.vehicleName = "Dinghy";
     gs.speedMetersPerSec = 10.0f;  // 36 KPH
-    auto s3 = fmt.Format(gs, 0, true);   // wraps to location
-    EXPECT(s3.activity.details == "Cruising through Port Gellhorn");
-    auto s4 = fmt.Format(gs, 0, true);   // vehicle
-    EXPECT(s4.activity.details == "Boating Dinghy");
-    EXPECT(s4.activity.state == "36 KPH \xE2\x80\xA2 Port Gellhorn");
+    auto s1 = fmt.Format(gs, 0, false);
+    EXPECT(s1.activity.details == "Boating Dinghy \xE2\x80\xA2 Port Gellhorn");
+    EXPECT(s1.activity.state == "36 KPH \xE2\x80\xA2 12:05 AM \xE2\x80\xA2 Thunderstorm");
+
+    // Parked car (unmapped vehicle)
+    gs.vehicleKind = VehicleKind::Car;
+    gs.vehicleName = "";
+    gs.speedMetersPerSec = 0.0f;
+    auto s2 = fmt.Format(gs, 0, false);
+    EXPECT(s2.activity.details == "Cruising through Port Gellhorn");
+    EXPECT(s2.activity.state == "Parked \xE2\x80\xA2 12:05 AM \xE2\x80\xA2 Thunderstorm");
 }
 
 void TestJsonEscaping() {
@@ -352,7 +347,7 @@ int main(int argc, char** argv) {
     TestConfigAutoGenAndParse();
     TestLookupTables();
     TestPriorityHierarchy();
-    TestFreeRoamSlideRotationAndSkipping();
+    TestUnifiedFreeRoamLayout();
     TestJsonEscaping();
 
     std::cout << "ViceRPC tests: " << g_passed << " passed, " << g_failed << " failed.\n";
